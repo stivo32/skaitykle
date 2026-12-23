@@ -135,7 +135,7 @@ class BotTest(unittest.TestCase):
     def test_post_becomes_a_file(self):
         self.telegram.receive(message())
         self.step(3)
-        self.assertEqual([(c, n) for c, n, _ in self.telegram.files], [(OWNER, "Labas rytas!.ltbook")])
+        self.assertEqual([(c, n) for c, n, _ in self.telegram.files], [(OWNER, "Labas rytas!.json")])
         self.assertIn("Готовлю", self.telegram.sent[0][1])
         self.assertEqual(self.telegram.offsets, [0, 2, 2])
 

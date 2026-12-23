@@ -49,7 +49,7 @@ class Telegram:
         name = name.replace('"', "'").replace("\n", " ")
         body = (f'--{mark}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat}\r\n'
                 f'--{mark}\r\nContent-Disposition: form-data; name="document"; filename="{name}"\r\n'
-                "Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{mark}--\r\n".encode()
+                "Content-Type: application/json\r\n\r\n").encode() + data + f"\r\n--{mark}--\r\n".encode()
         self._call("sendDocument", body, f"multipart/form-data; boundary={mark}")
 
 
@@ -150,7 +150,8 @@ class Bot:
             self._finish("Не удалось подготовить этот текст. Подробности в журнале службы.")
             return
         try:
-            self.telegram.send_file(self.owner, path.name, path.read_bytes())
+            # Telegram gives .ltbook no type, and Android then has no app to share it with.
+            self.telegram.send_file(self.owner, path.stem + ".json", path.read_bytes())
         except urllib.error.HTTPError as error:
             if error.code not in (400, 413):
                 raise

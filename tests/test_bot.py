@@ -1,4 +1,5 @@
 # This file has been created with the assistance of an AI tool.
+import io
 import json
 import os
 import tempfile
@@ -47,6 +48,33 @@ class FakeTelegram:
         if self.broken:
             raise urllib.error.URLError("no network")
         self.files.append((chat, name, json.loads(data)))
+
+
+class TelegramTest(unittest.TestCase):
+    def call(self, action):
+        reply = io.BytesIO(b'{"ok": true, "result": [1]}')
+        with mock.patch.object(bot.urllib.request, "urlopen", return_value=reply) as opened:
+            result = action(bot.Telegram("T"))
+        return result, opened.call_args.args[0], opened.call_args.kwargs["timeout"]
+
+    def test_get_updates(self):
+        result, request, timeout = self.call(lambda t: t.get_updates(5, 50))
+        self.assertEqual((result, request.full_url), ([1], "https://api.telegram.org/botT/getUpdates"))
+        self.assertEqual(json.loads(request.data), {"offset": 5, "timeout": 50, "allowed_updates": ["message"]})
+        self.assertGreater(timeout, 50)
+
+    def test_send(self):
+        _, request, _ = self.call(lambda t: t.send(7, "ы" * 5000))
+        self.assertEqual(json.loads(request.data), {"chat_id": 7, "text": "ы" * 4000})
+
+    def test_send_file(self):
+        _, request, _ = self.call(lambda t: t.send_file(7, 'Šalia "ąžuolo".ltbook', b"{}"))
+        mark = request.get_header("Content-type").split("boundary=")[1]
+        fields = request.data.decode().split(f"--{mark}")
+        self.assertEqual((fields[0], fields[-1]), ("", "--\r\n"))
+        self.assertTrue(fields[1].endswith('name="chat_id"\r\n\r\n7\r\n'))
+        self.assertIn("filename=\"Šalia 'ąžuolo'.ltbook\"", fields[2])
+        self.assertTrue(fields[2].endswith("\r\n\r\n{}\r\n"))
 
 
 class SourceTest(unittest.TestCase):

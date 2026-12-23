@@ -33,14 +33,15 @@ class Telegram:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.load(response)["result"]
 
-    def _json(self, method: str, timeout: int = 60, **fields):
+    def _json(self, method: str, fields: dict, timeout: int = 60):
         return self._call(method, json.dumps(fields).encode(), "application/json", timeout)
 
     def get_updates(self, offset: int, timeout: int) -> list[dict]:
-        return self._json("getUpdates", timeout + 15, offset=offset, timeout=timeout, allowed_updates=["message"])
+        fields = {"offset": offset, "timeout": timeout, "allowed_updates": ["message"]}
+        return self._json("getUpdates", fields, timeout + 15)
 
     def send(self, chat: int, text: str) -> None:
-        self._json("sendMessage", chat_id=chat, text=text[:4000])
+        self._json("sendMessage", {"chat_id": chat, "text": text[:4000]})
 
     def send_file(self, chat: int, name: str, data: bytes) -> None:
         mark = uuid.uuid4().hex

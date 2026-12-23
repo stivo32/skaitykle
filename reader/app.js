@@ -164,20 +164,34 @@ dialog.addEventListener("close", () => { if (!dialog.open) clearMarks(); });
 $("#close").onclick = () => dialog.close();
 $("#card details").ontoggle = keepWordVisible;
 
+async function addBook(content) {
+  say("");
+  try {
+    const book = store.parseBook(await content.text());
+    await store.saveBook(book);
+    navigator.storage?.persist?.();
+    return book.id;
+  } catch (error) {
+    say(error.name === "QuotaExceededError" ? "На телефоне не хватает места для книги." : error.message);
+    return null;
+  }
+}
+
 $("#file").onchange = async (event) => {
   const [file] = event.target.files;
   event.target.value = "";
-  if (!file) return;
-  say("");
-  try {
-    const book = store.parseBook(await file.text());
-    await store.saveBook(book);
-    navigator.storage?.persist?.();
-    await showLibrary();
-  } catch (error) {
-    say(error.name === "QuotaExceededError" ? "На телефоне не хватает места для книги." : error.message);
-  }
+  if (file && await addBook(file)) await showLibrary();
 };
+
+async function openShared() {
+  if (location.search !== "?shared") return;
+  const cache = await caches.open("shared");
+  const content = await cache.match("shared");
+  await cache.delete("shared");
+  const id = content && await addBook(content);
+  history.replaceState(null, "", "./");
+  if (id) history.pushState(null, "", `#${encodeURIComponent(id)}`);
+}
 
 $("#back").onclick = () => {
   savePlace();
@@ -223,5 +237,5 @@ async function route() {
 }
 history.scrollRestoration = "manual";
 addEventListener("hashchange", route);
-route();
+openShared().then(route);
 navigator.serviceWorker?.register("sw.js");

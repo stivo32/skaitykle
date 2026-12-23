@@ -33,6 +33,18 @@ claude auth login
 
 Затем в том же окне запускайте `prepare.py`.
 
+## Бот для постов
+
+Бот на Raspberry Pi принимает пересланный пост, текст или ссылку на Delfi и присылает файл `.ltbook`. На телефоне нажмите на файле «Поделиться» и выберите читалку.
+
+Служба описана в `deploy/skaitykle.service`, код лежит в `/opt/skaitykle`, данные — в `/var/lib/skaitykle`. Токен хранится в `/etc/skaitykle/token`, ваш Telegram ID — в `/etc/skaitykle/bot.env`.
+
+```bash
+journalctl -u skaitykle -f                                                   # журнал
+sudo git -C /opt/skaitykle pull && sudo systemctl restart skaitykle          # обновление
+sudo -u skaitykle -H /var/lib/skaitykle/.local/bin/claude auth status        # вход в Claude
+```
+
 ## Поставить читалку на телефон
 
 1. Каждый `git push` с изменениями в папке `reader` публикует её на GitHub Pages. Тексты туда не попадают.

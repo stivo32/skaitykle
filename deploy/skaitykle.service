@@ -1,0 +1,29 @@
+# This file has been created with the assistance of an AI tool.
+[Unit]
+Description=Lithuanian reader Telegram bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=skaitykle
+WorkingDirectory=/opt/skaitykle
+ExecStart=/usr/bin/python3 -m ltbook.bot
+Environment=PATH=/var/lib/skaitykle/.local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/skaitykle/bot.env
+LoadCredential=token:/etc/skaitykle/token
+StateDirectory=skaitykle
+StateDirectoryMode=0700
+Restart=always
+RestartSec=30
+MemoryMax=1G
+CPUWeight=20
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

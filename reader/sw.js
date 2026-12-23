@@ -1,5 +1,5 @@
 // This file has been created with the assistance of an AI tool.
-const CACHE = "ltbook-1";
+const CACHE = "ltbook-2";
 const FILES = ["./", "index.html", "style.css", "app.js", "card.js", "store.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -14,7 +14,17 @@ self.addEventListener("activate", (event) => {
     .then(() => self.clients.claim()));
 });
 
+async function receive(request) {
+  const file = (await request.formData()).get("book");
+  if (file) await (await caches.open("shared")).put("shared", new Response(file));
+  return Response.redirect("./?shared", 303);
+}
+
 self.addEventListener("fetch", (event) => {
+  if (event.request.method === "POST" && new URL(event.request.url).pathname.endsWith("/share")) {
+    event.respondWith(receive(event.request));
+    return;
+  }
   if (event.request.method !== "GET") return;
   event.respondWith(caches.match(event.request, { ignoreSearch: true }).then((found) => found ?? fetch(event.request)));
 });

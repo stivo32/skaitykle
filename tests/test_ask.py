@@ -67,6 +67,28 @@ class AskTest(unittest.TestCase):
                 spoil(answer["sentences"][0])
                 self.assertEqual(list(ask.problems(self.request, answer)), ["1-1-1"])
 
+    def test_unpack(self):
+        packed = {"sentences": [{"id": "1-1-1", "ru": "Он.", "words": ["0 он", "1/0 лишился", "2/-1 мамы, матери", "лишнее"],
+                                 "notes": [{"i": 2, "lemma": "mama", "gram": "сущ.", "unsure": True}, {"i": 9, "why": "x"}]}]}
+        self.assertEqual(ask.unpack(packed), {"sentences": [{
+            "id": "1-1-1", "ru": "Он.", "literal": "", "phrases": [],
+            "words": [{"i": 0, "ru": "он"}, {"i": 1, "ru": "лишился", "p": 0},
+                      {"i": 2, "ru": "мамы, матери", "p": -1, "lemma": "mama", "gram": "сущ.", "unsure": True}]}]})
+
+    def test_unpack_keeps_literal_and_phrases(self):
+        phrase = {"words": [0, 1], "ru": "а"}
+        packed = {"sentences": [{"id": "1", "ru": "а", "literal": "б", "words": [], "phrases": [phrase]}]}
+        self.assertEqual(ask.unpack(packed)["sentences"][0], {
+            "id": "1", "ru": "а", "literal": "б", "words": [], "phrases": [phrase]})
+
+    def test_numbers_and_abbreviations_need_no_grammar(self):
+        request = ask.request([("1-1-1", "Sausio 2 d. koncertas.")], "", MORPH)
+        self.assertEqual([w["w"] for w in request["sentences"][0]["words"] if w.get("unknown")], [])
+        answer = answer_for(request)
+        self.assertEqual(ask.problems(request, answer), {})
+        words = ask.words(request["sentences"][0], answer["sentences"][0], MORPH)
+        self.assertEqual(words[1], {"ru": "слово", "lemma": "", "gram": ""})
+
     def test_missing_sentence(self):
         self.assertEqual(list(ask.problems(self.request, {"sentences": []})), ["1-1-1"])
 

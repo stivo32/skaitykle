@@ -4,7 +4,7 @@ import os
 import subprocess
 import tempfile
 
-from ltbook.ask import SCHEMA, SYSTEM
+from ltbook.ask import SCHEMA, SYSTEM, unpack
 
 MODEL = "claude-sonnet-5-6"
 PERSONAL_PLANS = {"pro", "max"}
@@ -58,4 +58,4 @@ def run(request: dict) -> tuple[dict, dict]:
         return {"sentences": []}, usage
     if result.returncode or reply.get("is_error"):
         raise ModelStopped(reply.get("result") or result.stderr.strip() or "claude вернул ошибку")
-    return reply.get("structured_output") or {"sentences": []}, usage
+    return unpack(reply.get("structured_output") or {"sentences": []}), usage

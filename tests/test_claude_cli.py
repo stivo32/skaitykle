@@ -31,6 +31,11 @@ class ClaudeCliTest(unittest.TestCase):
         (answer, usage), _ = self.run_with(finished(0, json.dumps(reply)))
         self.assertEqual((answer, usage), ({"sentences": []}, {"output_tokens": 7}))
 
+    def test_answer_is_unpacked(self):
+        reply = {"structured_output": {"sentences": [{"id": "1", "ru": "а", "words": ["0 а"]}]}}
+        (answer, _), _ = self.run_with(finished(0, json.dumps(reply)))
+        self.assertEqual(answer["sentences"][0]["words"], [{"i": 0, "ru": "а"}])
+
     def test_api_key_is_not_passed_to_child(self):
         reply = json.dumps({"structured_output": {"sentences": []}})
         with mock.patch.dict(claude_cli.os.environ, {"ANTHROPIC_API_KEY": "x", "ANTHROPIC_AUTH_TOKEN": "y"}):

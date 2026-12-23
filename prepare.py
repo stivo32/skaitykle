@@ -25,11 +25,17 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Готовит литовский текст для читалки.")
-    parser.add_argument("source", help="ссылка на статью Delfi или файл .txt")
+    parser.add_argument("source", help="ссылка на статью Delfi, файл .txt или .epub")
     parser.add_argument("--chapters", type=chapter_list, help="например 1-3,5")
     arguments = parser.parse_args()
     try:
         source = load(arguments.source)
+        if arguments.source.lower().endswith(".epub") and not arguments.chapters:
+            print(f"{source.title}. Выберите главы: --chapters 1-3")
+            for chapter in source.chapters:
+                size = sum(len(p.text.split()) for p in chapter.paragraphs)
+                print(f"{chapter.n:4}. {chapter.title} — слов: {size}")
+            return 0
         claude_cli.check_account(claude_cli.account())
         path = prepare(source, arguments.chapters, claude_cli.run, Morph(ROOT / "dictionary"), ROOT)
     except SourceError as error:

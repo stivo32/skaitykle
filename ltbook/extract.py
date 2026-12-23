@@ -1,13 +1,16 @@
 # This file has been created with the assistance of an AI tool.
+import posixpath
 import re
 import unicodedata
 import urllib.error
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 BLOCKS = HEADINGS | {"p", "li", "blockquote"}
@@ -46,8 +49,9 @@ def clean(text: str) -> str:
 
 
 class _Blocks(HTMLParser):
-    def __init__(self, start):
+    def __init__(self, start, loose):
         super().__init__()
+        self.loose = loose
         self.start, self.containers, self.skip = start, [], 0
         self.kind, self.buffer, self.found = None, [], []
 
@@ -62,6 +66,7 @@ class _Blocks(HTMLParser):
         if tag in SKIP:
             self.skip += 1
         elif tag in CONTAINERS:
+            self.flush()
             self.containers.append(self.start(tag, classes))
         elif tag == "br":
             self.buffer.append(" ")
@@ -73,17 +78,22 @@ class _Blocks(HTMLParser):
         if tag in SKIP:
             self.skip = max(0, self.skip - 1)
         elif tag in CONTAINERS and self.containers:
+            self.flush()
             self.containers.pop()
         elif tag in BLOCKS:
             self.flush()
 
     def handle_data(self, data):
-        if self.kind and not self.skip:
+        if self.skip:
+            return
+        if self.loose and not self.kind and any(self.containers) and data.strip():
+            self.kind = "p"
+        if self.kind:
             self.buffer.append(data)
 
 
-def blocks(html: str, start: Callable[[str, list[str]], bool]) -> list[Paragraph]:
-    parser = _Blocks(start)
+def blocks(html: str, start: Callable[[str, list[str]], bool], loose: bool = False) -> list[Paragraph]:
+    parser = _Blocks(start, loose)
     parser.feed(html)
     parser.close()
     parser.flush()
@@ -115,6 +125,80 @@ def from_text(name: str, data: bytes) -> Source:
     return Source(name, title, "", name, [Chapter(1, title, paragraphs)])
 
 
+def _tags(root, name: str) -> list:
+    return [e for e in root.iter() if isinstance(e.tag, str) and e.tag.rpartition("}")[2] == name]
+
+
+def _text(element) -> str:
+    return clean("".join(element.itertext()))
+
+
+def _target(base: str, href: str) -> str:
+    return posixpath.normpath(posixpath.join(posixpath.dirname(base), unquote(href.partition("#")[0])))
+
+
+def _toc(archive: zipfile.ZipFile, items: dict[str, dict]) -> dict[str, str]:
+    titles = {}
+    for item in items.values():
+        nav = "nav" in item["properties"].split()
+        if (not nav and item["type"] != "application/x-dtbncx+xml") or item["path"] not in archive.namelist():
+            continue
+        try:
+            root = ElementTree.fromstring(archive.read(item["path"]))
+        except ElementTree.ParseError:
+            continue
+        if nav:
+            links = [(a.get("href", ""), _text(a)) for a in _tags(root, "a")]
+        else:
+            links = [(c.get("src", ""), _text(label)) for point in _tags(root, "navPoint")
+                     for c, label in zip(_tags(point, "content")[:1], _tags(point, "navLabel")[:1])]
+        for href, title in links:
+            if title:
+                titles.setdefault(_target(item["path"], href), title)
+    return titles
+
+
+def _read_epub(archive: zipfile.ZipFile, name: str) -> Source:
+    container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+    opf = _tags(container, "rootfile")[0].get("full-path")
+    package = ElementTree.fromstring(archive.read(opf))
+    items = {i.get("id"): {"path": _target(opf, i.get("href", "")), "type": i.get("media-type", ""),
+                           "properties": i.get("properties", "")} for i in _tags(package, "item")}
+    spine = [items[r.get("idref")] for r in _tags(package, "itemref") if r.get("idref") in items]
+    documents = [i["path"] for i in spine if "nav" not in i["properties"].split() and i["path"] in archive.namelist()]
+
+    if "META-INF/encryption.xml" in archive.namelist():
+        encrypted = {unquote(r.get("URI", "")) for r in
+                     _tags(ElementTree.fromstring(archive.read("META-INF/encryption.xml")), "CipherReference")}
+        if encrypted & set(documents):
+            raise SourceError("Книга защищена (DRM), её текст прочитать нельзя.")
+
+    titles, chapters = _toc(archive, items), []
+    for document in documents:
+        html = archive.read(document).decode("utf-8-sig", errors="replace")
+        paragraphs = blocks(html, lambda tag, classes: tag == "body", loose=True)
+        if paragraphs:
+            n = len(chapters) + 1
+            heading = paragraphs[0].text if paragraphs[0].kind == "h" else f"Глава {n}"
+            chapters.append(Chapter(n, titles.get(document, heading), paragraphs))
+    if not chapters:
+        raise SourceError(f"В книге {name} нет текста.")
+
+    identifiers = _tags(package, "identifier")
+    main = [i for i in identifiers if i.get("id") == package.get("unique-identifier")] or identifiers
+    title = next(map(_text, _tags(package, "title")), "") or Path(name).stem
+    author = ", ".join(filter(None, map(_text, _tags(package, "creator"))))
+    return Source(next(map(_text, main), "") or name, title, author, name, chapters)
+
+
+def from_epub(path: Path) -> Source:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return _read_epub(archive, path.name)
+    except (zipfile.BadZipFile, KeyError, IndexError, ElementTree.ParseError) as error:
+        raise SourceError(f"Файл {path.name} не читается как EPUB.") from error
+
+
 def load(argument: str) -> Source:
     if re.match(r"https?://", argument):
         host = urlsplit(argument).hostname or ""
@@ -129,4 +213,8 @@ def load(argument: str) -> Source:
     path = Path(argument)
     if not path.is_file():
         raise SourceError(f"Файл не найден: {argument}")
+    if path.suffix.lower() == ".epub":
+        return from_epub(path)
+    if path.suffix.lower() != ".txt":
+        raise SourceError("Читаются только файлы .txt и .epub.")
     return from_text(path.name, path.read_bytes())

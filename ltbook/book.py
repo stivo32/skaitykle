@@ -1,7 +1,6 @@
 # This file has been created with the assistance of an AI tool.
 import hashlib
 import json
-import os
 import re
 import threading
 from collections.abc import Callable
@@ -12,6 +11,7 @@ from pathlib import Path
 from ltbook import ask
 from ltbook.claude_cli import MODEL, ModelStopped
 from ltbook.extract import Chapter, Source, SourceError
+from ltbook.files import load_json, save_json
 from ltbook.split import parts, sentences
 
 PORTION_WORDS = 120
@@ -19,17 +19,6 @@ PORTION_WORDS = 120
 
 def _digest(value: str, length: int) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
-
-
-def _save(path: Path, value) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(temporary, path)
-
-
-def _load(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _split(chapter: Chapter) -> list[list[tuple[str, str]]]:
@@ -115,7 +104,7 @@ def _assemble(chapter: Chapter, requests: list[dict], answers: list[dict], morph
 def _book_path(source: Source, folder: Path) -> Path:
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", source.title).strip(" .")[:80] or "book"
     path = folder / f"{name}.ltbook"
-    if path.exists() and _load(path)["id"] != source.id:
+    if path.exists() and load_json(path)["id"] != source.id:
         path = folder / f"{name} {_digest(source.id, 6)}.ltbook"
     return path
 
@@ -135,7 +124,7 @@ def prepare(source: Source, chapters: list[int] | None, run: Callable[[dict], tu
 
     def is_done(request):
         path = file_of(request)
-        return path.exists() and not _load(path)["failed"]
+        return path.exists() and not load_json(path)["failed"]
 
     missing = [r for n in wanted for r in requests[n] if not is_done(r)]
     total, stop, lock, finished = len(missing), threading.Event(), threading.Lock(), 0
@@ -151,7 +140,7 @@ def prepare(source: Source, chapters: list[int] | None, run: Callable[[dict], tu
             stop.set()
             raise
         path = file_of(request)
-        _save(path, _keep_better(_load(path), answer) if path.exists() else answer)
+        save_json(path, _keep_better(load_json(path), answer) if path.exists() else answer)
         with lock:
             finished += 1
             report(f"{finished}/{total}")
@@ -167,18 +156,18 @@ def prepare(source: Source, chapters: list[int] | None, run: Callable[[dict], tu
 
     words = unsure = failed = tokens = 0
     for n in wanted:
-        answers = [_load(file_of(r)) for r in requests[n]]
+        answers = [load_json(file_of(r)) for r in requests[n]]
         chapter = _assemble(available[n], requests[n], answers, morph)
-        _save(work / f"chapter-{n}.json", chapter)
+        save_json(work / f"chapter-{n}.json", chapter)
         entries = [w for p in chapter["paragraphs"] for s in p["sentences"] for w in s["words"]]
         words += len(entries)
         unsure += sum(bool(w.get("unsure")) for w in entries)
         failed += sum(len(a["failed"]) for a in answers)
         tokens += sum(a["output_tokens"] for a in answers)
 
-    ready = sorted((_load(p) for p in work.glob("chapter-*.json")), key=lambda c: c["n"])
+    ready = sorted((load_json(p) for p in work.glob("chapter-*.json")), key=lambda c: c["n"])
     path = _book_path(source, Path(root) / "books")
-    _save(path, {"format": 1, "id": source.id, "title": source.title, "author": source.author,
+    save_json(path, {"format": 1, "id": source.id, "title": source.title, "author": source.author,
                  "source": source.source, "model": MODEL, "date": date.today().isoformat(), "chapters": ready})
     report(f"Слов: {words}, сомнительных: {unsure}, предложений с ошибкой ответа: {failed}. "
            f"Выходных токенов: {tokens}, на слово: {tokens / max(words, 1):.0f}.")

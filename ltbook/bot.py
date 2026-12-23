@@ -15,6 +15,7 @@ from ltbook import claude_cli
 from ltbook.book import prepare
 from ltbook.claude_cli import ModelStopped
 from ltbook.extract import Source, SourceError, from_text, load
+from ltbook.files import load_json, save_json
 from ltbook.morph import Morph
 from ltbook.split import parts, sentences
 
@@ -95,14 +96,12 @@ class Bot:
         self.telegram, self.owner, self.run, self.morph = telegram, owner, run, morph
         self.root, self.clock, self.state_path = root, clock, root / "bot.json"
         try:
-            self.state = json.loads(self.state_path.read_text(encoding="utf-8"))
+            self.state = load_json(self.state_path)
         except FileNotFoundError:
             self.state = {"offset": 0, "queue": [], "retry_at": 0}
 
     def _save(self) -> None:
-        temporary = self.state_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(self.state, ensure_ascii=False), encoding="utf-8")
-        os.replace(temporary, self.state_path)
+        save_json(self.state_path, self.state)
 
     def _waiting(self) -> bool:
         return not self.state["queue"] or self.clock() < self.state["retry_at"]

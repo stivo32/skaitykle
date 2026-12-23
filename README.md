@@ -42,7 +42,7 @@ claude auth login
 ```bash
 journalctl -u skaitykle -f                                                   # журнал
 sudo git -C /opt/skaitykle pull && sudo systemctl restart skaitykle          # обновление
-sudo -u skaitykle -H /var/lib/skaitykle/.local/bin/claude auth status        # вход в Claude
+cd /tmp && sudo -u skaitykle -H /var/lib/skaitykle/.local/bin/claude auth status   # вход в Claude
 ```
 
 ## Поставить читалку на телефон

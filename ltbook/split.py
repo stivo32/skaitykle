@@ -1,8 +1,10 @@
 # This file has been created with the assistance of an AI tool.
 import re
 
-ABBREVIATIONS = {"val", "šv", "švč", "pvz", "kt", "pan", "vad", "gyv", "prof", "dr", "vyr", "plg", "žr", "mln", "mlrd", "tūkst"}
-BOUNDARY = re.compile(r"(?<=[.?!…])[“”\"»)]*\s+(?=[–—-]?\s*[„“\"«(]?\s*([A-ZĄČĘĖĮŠŲŪŽ]|\d))")
+ABBREVIATIONS = {"val", "šv", "švč", "pvz", "kt", "pan", "vad", "gyv", "prof", "dr", "vyr", "plg", "žr", "mln", "mlrd", "tūkst",
+                 "nr", "pr", "tel", "proc", "kun", "sav", "aut", "red", "str", "psl", "pav", "sk", "min", "sek", "vnt",
+                 "akad", "doc", "kpt", "plk", "inž", "apskr", "mstl", "bul", "skg"}
+BOUNDARY = re.compile(r"(?<=[.?!…])[“”\"»)]*\s+(?=(?:[^\w\s]+\s*)*([A-ZĄČĘĖĮŠŲŪŽ]|\d))")
 LAST_TOKEN = re.compile(r"(\w+)\.[“”\"»)]*\s*$")
 WORD = re.compile(r"(\w[\w\u0300-\u036f]*(?:-\w[\w\u0300-\u036f]*)*)")
 

@@ -52,6 +52,10 @@ class ExtractTest(unittest.TestCase):
     def test_text_wrapped(self):
         self.assertEqual(texts(from_text("a.txt", "Viena\ndvi.\n\nTrys.".encode())), ["Viena dvi.", "Trys."])
 
+    def test_text_with_title_and_single_line_paragraphs(self):
+        source = from_text("a.txt", "Antraštė\n\nPirma pastraipa.\nAntra\npastraipa.\n„Trečia!“\nKetvirta.".encode())
+        self.assertEqual(texts(source), ["Antraštė", "Pirma pastraipa.", "Antra pastraipa.", "„Trečia!“", "Ketvirta."])
+
     def test_text_encodings(self):
         for encoding in ("utf-8", "utf-8-sig", "cp1257"):
             with self.subTest(encoding):

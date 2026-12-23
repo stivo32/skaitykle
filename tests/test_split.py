@@ -13,6 +13,10 @@ CASES = [
     ("  Tarpai  viduje. Ir gale. ", 2),
     ("– Ko tu lauki? – paklausė jis. – Nieko...", 2),
     ("👋", 1),
+    ("Žr. įsakymą Nr. 5 dėl tvarkos.", 1),
+    ("Gedimino pr. 12, tel. 8 600.", 1),
+    ("Beveik 5 proc. Lietuvoje, sakė kun. Jonas ir Vilniaus m. sav. Tarybos narys.", 1),
+    ("Puiku! 🎉 Kviečiame visus! 👉 Registruokis.", 3),
 ]
 
 

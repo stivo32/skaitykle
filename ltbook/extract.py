@@ -117,7 +117,10 @@ def from_text(name: str, data: bytes) -> Source:
     except UnicodeDecodeError:
         text = data.decode("cp1257", errors="replace")
     text = text.replace("\r\n", "\n").strip()
-    chunks = re.split(r"\n\s*\n", text) if re.search(r"\n\s*\n", text) else text.split("\n")
+    if re.search(r"\n\s*\n", text):
+        chunks = re.split(r"\n\s*\n|(?<=[.?!…:;“”\"»)])[ \t]*\n", text)
+    else:
+        chunks = text.split("\n")
     paragraphs = [Paragraph("p", c) for c in map(clean, chunks) if c]
     if not paragraphs:
         raise SourceError(f"В файле {name} нет текста.")

@@ -65,12 +65,16 @@ def _word_problem(word: dict, reply: dict) -> str | None:
     return None
 
 
+def _not_russian(sentence: dict, reply: dict) -> bool:
+    letters = [c.lower() for c in reply["ru"] if c.isalpha()]
+    return len(sentence["words"]) >= 4 and 2 * sum("а" <= c <= "я" or c == "ё" for c in letters) < len(letters)
+
+
 def _sentence_problems(sentence: dict, reply: dict) -> list[str]:
     words, found = sentence["words"], []
-    letters = [c for c in reply["ru"] if c.isalpha()]
-    if not reply["ru"].strip():
+    if words and not reply["ru"].strip():
         found.append("нет перевода предложения")
-    elif len(words) >= 4 and 2 * sum("а" <= c.lower() <= "я" or c in "ёЁ" for c in letters) < len(letters):
+    elif _not_russian(sentence, reply):
         found.append("перевод не на русском")
     if sorted(w["i"] for w in reply["words"]) != [w["i"] for w in words]:
         return found + ["список слов не совпадает"]
@@ -101,11 +105,13 @@ def _expected_unknown(word: dict) -> bool:
             or (word["i"] > 0 and form[0].isupper()))
 
 
-def words(sentence: dict, reply: dict | None, failed: bool, morph) -> list[dict]:
+def words(sentence: dict, reply: dict | None, morph) -> list[dict]:
     replies = {w["i"]: w for w in reply["words"]} if reply else {}
+    foreign = bool(reply) and _not_russian(sentence, reply)
     result = []
     for word in sentence["words"]:
         got = replies.get(word["i"], {})
+        broken = foreign or not got or _word_problem(word, got)
         entry = {"ru": got.get("ru", "")}
         parses = morph.parses(word["w"])
         choice = 0 if len(parses) == 1 else got.get("p", -1)
@@ -116,7 +122,7 @@ def words(sentence: dict, reply: dict | None, failed: bool, morph) -> list[dict]
         if got.get("why"):
             entry["why"] = got["why"]
         from_model = "gram" in entry and (bool(parses) or not _expected_unknown(word))
-        if failed or got.get("unsure") or from_model:
+        if broken or got.get("unsure") or from_model:
             entry["unsure"] = True
         result.append(entry)
     return result

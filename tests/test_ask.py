@@ -79,7 +79,7 @@ class AskTest(unittest.TestCase):
     def test_words_take_grammar_from_dictionary(self):
         mamos = self.index("mamos")
         self.reply["words"][0]["why"] = "подлежащее"
-        words = ask.words(self.sentence, self.reply, False, MORPH)
+        words = ask.words(self.sentence, self.reply, MORPH)
         self.assertEqual(words[0], {"ru": "слово", "lemma": "jis", "why": "подлежащее",
                                     "ud": "PRON|Case=Nom|Gender=Masc|Number=Sing"})
         self.assertEqual(words[mamos]["ud"], "NOUN|Case=Gen|Gender=Fem|Number=Sing")
@@ -87,31 +87,43 @@ class AskTest(unittest.TestCase):
     def test_words_from_model_are_unsure(self):
         mamos, perdaug = self.index("mamos"), self.index("perdaug")
         self.reply["words"][mamos] |= {"p": -1, "lemma": "mama", "gram": "сущ."}
-        words = ask.words(self.sentence, self.reply, False, MORPH)
+        words = ask.words(self.sentence, self.reply, MORPH)
         self.assertEqual(words[mamos], {"ru": "слово", "lemma": "mama", "gram": "сущ.", "unsure": True})
         self.assertTrue(words[perdaug]["unsure"])
         self.assertNotIn("unsure", words[0])
 
     def test_model_doubt_is_kept(self):
         self.reply["words"][0]["unsure"] = True
-        self.assertTrue(ask.words(self.sentence, self.reply, False, MORPH)[0]["unsure"])
+        self.assertTrue(ask.words(self.sentence, self.reply, MORPH)[0]["unsure"])
 
     def test_numbers_abbreviations_and_names_are_not_unsure(self):
         request = ask.request([("1-1-1", "Nuo 1993 m. Švč. Mergelės ir Park Smith.")], "", MORPH)
-        words = ask.words(request["sentences"][0], answer_for(request)["sentences"][0], False, MORPH)
+        words = ask.words(request["sentences"][0], answer_for(request)["sentences"][0], MORPH)
         self.assertFalse([w for w in words if w.get("unsure")])
 
-    def test_failed_sentence_marks_every_word_unsure(self):
-        self.assertTrue(all(w["unsure"] for w in ask.words(self.sentence, self.reply, True, MORPH)))
+    def test_only_broken_words_are_unsure(self):
+        self.reply["words"][1]["ru"] = ""
+        words = ask.words(self.sentence, self.reply, MORPH)
+        self.assertEqual([i for i, w in enumerate(words) if w.get("unsure")], [1, self.index("perdaug")])
 
-    def test_failed_sentence_with_broken_words(self):
+    def test_translation_in_another_language_marks_every_word(self):
+        self.reply["ru"] = "He lost his mother too early."
+        self.assertTrue(all(w["unsure"] for w in ask.words(self.sentence, self.reply, MORPH)))
+
+    def test_missing_words_are_unsure(self):
         self.reply["words"] = [{"i": self.index("mamos"), "ru": "маму", "p": 9}]
-        words = ask.words(self.sentence, self.reply, True, MORPH)
+        words = ask.words(self.sentence, self.reply, MORPH)
         self.assertEqual(len(words), len(self.sentence["words"]))
         self.assertEqual(words[self.index("mamos")]["ru"], "маму")
+        self.assertTrue(all(w["unsure"] for w in words))
+
+    def test_line_without_words_needs_no_translation(self):
+        request = ask.request([("1-1-1", "* * *")], "", MORPH)
+        reply = {"id": "1-1-1", "ru": "", "literal": "", "words": [], "phrases": []}
+        self.assertEqual(ask.problems(request, {"sentences": [reply]}), {})
 
     def test_missing_answer_keeps_words(self):
-        words = ask.words(self.sentence, None, True, MORPH)
+        words = ask.words(self.sentence, None, MORPH)
         self.assertEqual(len(words), 5)
         self.assertEqual({(w["ru"], w["unsure"]) for w in words}, {("", True)})
 

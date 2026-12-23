@@ -33,7 +33,7 @@ FEATURES = {
     "Comp": "Degree=Cmp", "Super": "Degree=Sup", "Def": "Definite=Def",
 }
 SILENT = {"short", "long", "Short", "possessive", "PlT", "PsForm", "PrForm", "IForm", "none", "Dmn"}
-UNCOMMON = {"Voc", "Il", "Dual", "rare", "deprecated"}
+UNCOMMON = {"Il", "Dual", "rare", "deprecated"}
 
 
 class Parse(NamedTuple):
@@ -106,7 +106,9 @@ class Morph:
     def parses(self, word: str) -> list[Parse]:
         word = without_stress(word)
         found = {p for form in {word, word.lower()} for p in self._derive(form)}
-        common = {p for p in found if not UNCOMMON & set(tokens(p[1]))}
+        nominative = {lemma for lemma, tag in found if "Nom" in tokens(tag)}
+        common = {(lemma, tag) for lemma, tag in found if not UNCOMMON & set(tokens(tag))
+                  and not ("Voc" in tokens(tag) and lemma in nominative)}
         return sorted({Parse(lemma, to_ud(tag)) for lemma, tag in common or found})
 
     def unmapped_tags(self) -> set[str]:

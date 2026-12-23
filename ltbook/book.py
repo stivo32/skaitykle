@@ -37,17 +37,31 @@ def _split(chapter: Chapter) -> list[list[tuple[str, str]]]:
             for p, paragraph in enumerate(chapter.paragraphs, 1)]
 
 
+def _size(split: list[tuple[str, str]]) -> int:
+    return sum(len(parts(text)) // 2 for _, text in split)
+
+
+def _pieces(split: list[tuple[str, str]]) -> list[list[tuple[str, str]]]:
+    if _size(split) <= PORTION_WORDS:
+        return [split]
+    result = [[]]
+    for sentence in split:
+        if result[-1] and _size([*result[-1], sentence]) > PORTION_WORDS:
+            result.append([])
+        result[-1].append(sentence)
+    return result
+
+
 def _portions(chapter: Chapter, morph) -> list[dict]:
-    result, group, size, context = [], [], 0, ""
-    previous = ""
-    for paragraph, split in zip(chapter.paragraphs, _split(chapter)):
-        words = sum(len(parts(text)) // 2 for _, text in split)
+    result, group, size, context, previous = [], [], 0, "", ""
+    for piece in (p for split in _split(chapter) for p in _pieces(split)):
+        words = _size(piece)
         if group and size + words > PORTION_WORDS:
             result.append(ask.request(group, context, morph))
             group, size, context = [], 0, previous
-        group += split
+        group += piece
         size += words
-        previous = paragraph.text
+        previous = "".join(text for _, text in piece)
     if group:
         result.append(ask.request(group, context, morph))
     return result
@@ -71,10 +85,16 @@ def _ask(request: dict, run) -> dict:
             "output_tokens": sum(u.get("output_tokens", 0) for u in usages)}
 
 
+def _keep_better(old: dict, new: dict) -> dict:
+    kept = [i for i in new["failed"] if i not in old["failed"]]
+    return {"sentences": new["sentences"] | {i: old["sentences"][i] for i in kept},
+            "failed": [i for i in new["failed"] if i not in kept],
+            "output_tokens": old["output_tokens"] + new["output_tokens"]}
+
+
 def _assemble(chapter: Chapter, requests: list[dict], answers: list[dict], morph) -> dict:
     asked = {s["id"]: s for r in requests for s in r["sentences"]}
     replies = {i: s for a in answers for i, s in a["sentences"].items()}
-    failed = {i for a in answers for i in a["failed"]}
     paragraphs = []
     for paragraph, split in zip(chapter.paragraphs, _split(chapter)):
         done = []
@@ -84,7 +104,7 @@ def _assemble(chapter: Chapter, requests: list[dict], answers: list[dict], morph
             done.append({
                 "id": i, "parts": parts(text),
                 "ru": reply["ru"] if reply else "", "literal": reply["literal"] if reply else "",
-                "words": ask.words(asked[i], reply, i in failed, morph),
+                "words": ask.words(asked[i], reply, morph),
                 "phrases": [p for p in (reply["phrases"] if reply else [])
                             if p["words"] and all(0 <= n < count for n in p["words"])],
             })
@@ -113,7 +133,11 @@ def prepare(source: Source, chapters: list[int] | None, run: Callable[[dict], tu
     def file_of(request):
         return work / f"{_digest(json.dumps(request, ensure_ascii=False) + salt, 16)}.json"
 
-    missing = [r for n in wanted for r in requests[n] if not file_of(r).exists()]
+    def is_done(request):
+        path = file_of(request)
+        return path.exists() and not _load(path)["failed"]
+
+    missing = [r for n in wanted for r in requests[n] if not is_done(r)]
     total, stop, lock, finished = len(missing), threading.Event(), threading.Lock(), 0
     report(f"Порций к разбору: {total}, готово раньше: {sum(map(len, requests.values())) - total}.")
 
@@ -126,7 +150,8 @@ def prepare(source: Source, chapters: list[int] | None, run: Callable[[dict], tu
         except BaseException:
             stop.set()
             raise
-        _save(file_of(request), answer)
+        path = file_of(request)
+        _save(path, _keep_better(_load(path), answer) if path.exists() else answer)
         with lock:
             finished += 1
             report(f"{finished}/{total}")
@@ -157,4 +182,6 @@ def prepare(source: Source, chapters: list[int] | None, run: Callable[[dict], tu
                  "source": source.source, "model": MODEL, "date": date.today().isoformat(), "chapters": ready})
     report(f"Слов: {words}, сомнительных: {unsure}, предложений с ошибкой ответа: {failed}. "
            f"Выходных токенов: {tokens}, на слово: {tokens / max(words, 1):.0f}.")
+    if failed:
+        report("Чтобы переспросить предложения с ошибкой, повторите ту же команду.")
     return path

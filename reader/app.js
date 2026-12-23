@@ -58,9 +58,16 @@ function showChapter(index, sentenceId) {
   $("#chapter").value = index;
   $("#previous").hidden = index === 0;
   $("#next").hidden = index === chapters.length - 1;
-  const target = sentenceId && text.querySelector(`[data-id="${CSS.escape(sentenceId)}"]`);
-  if (target && target !== text.querySelector("[data-id]")) target.scrollIntoView();
-  else scrollTo(0, 0);
+  goTo(sentenceId);
+}
+
+function goTo(sentenceId) {
+  const first = text.querySelector("[data-id]");
+  const target = (sentenceId && text.querySelector(`[data-id="${CSS.escape(sentenceId)}"]`)) || first;
+  if (target === first) scrollTo(0, 0);
+  else target.scrollIntoView();
+  current.place = target.dataset.id;
+  current.scroll = scrollY;
 }
 
 async function showBook(id) {
@@ -80,9 +87,14 @@ async function showBook(id) {
 
 function savePlace() {
   if (!current) return;
-  const top = $("#reading header").getBoundingClientRect().bottom;
-  const visible = [...text.querySelectorAll("[data-id]")].find((s) => s.getBoundingClientRect().bottom > top + 4);
-  if (visible) store.savePosition(current.book.id, visible.dataset.id);
+  if (scrollY !== current.scroll) {
+    const top = $("#reading header").getBoundingClientRect().bottom;
+    const sentences = [...text.querySelectorAll("[data-id]")];
+    const started = sentences.find((s) => s.getClientRects()[0].top >= top);
+    current.place = (started ?? sentences.at(-1)).dataset.id;
+    current.scroll = scrollY;
+  }
+  store.savePosition(current.book.id, current.place);
 }
 
 function fill(selector, value) {
@@ -167,6 +179,12 @@ $("#file").onchange = async (event) => {
   }
 };
 
+$("#back").onclick = () => {
+  savePlace();
+  current = null;
+  location.hash = "";
+};
+
 function turnTo(index) {
   showChapter(index);
   savePlace();
@@ -179,7 +197,9 @@ function resize(step) {
   const saved = Number(localStorage.getItem("size") ?? 2);
   const size = Math.min(SIZES.length - 1, Math.max(0, saved + step));
   localStorage.setItem("size", size);
+  savePlace();
   document.documentElement.style.setProperty("--size", `${SIZES[size]}px`);
+  if (current) goTo(current.place);
 }
 $("#smaller").onclick = () => resize(-1);
 $("#larger").onclick = () => resize(1);

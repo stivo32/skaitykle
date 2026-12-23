@@ -25,6 +25,11 @@ class MorphTest(unittest.TestCase):
     def test_no_vocative_when_common_form_exists(self):
         self.assertFalse(any("Case=Voc" in p.ud for p in MORPH.parses("mamos")))
 
+    def test_vocative_is_offered_when_no_nominative_looks_the_same(self):
+        for word in ("Tėve", "Vaike", "Pone", "Mamyte"):
+            with self.subTest(word):
+                self.assertTrue(any("Case=Voc" in p.ud for p in MORPH.parses(word)))
+
     def test_no_duplicates(self):
         self.assertEqual(len(MORPH.parses("namai")), len(set(MORPH.parses("namai"))))
 

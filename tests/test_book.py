@@ -13,6 +13,7 @@ from tests.test_ask import answer_for
 
 MORPH = Morph(Path(__file__).parent.parent / "dictionary")
 LONG = "Mama žaidžia šachmatais. " * 40
+SHORTER = "Mama žaidžia šachmatais. " * 30
 
 
 def source(*chapters, id="knyga", title="Knyga: 1?"):
@@ -54,7 +55,7 @@ class BookTest(unittest.TestCase):
         self.assertEqual(sorted(r["context"] for r in self.calls), ["", LONG])
 
     def test_resume_asks_only_missing(self):
-        text = source((1, [LONG, LONG + "Ji.", LONG + "Jis."]))
+        text = source((1, [SHORTER, SHORTER + "Ji.", SHORTER + "Jis."]))
 
         def stops(request):
             if self.calls:
@@ -75,6 +76,31 @@ class BookTest(unittest.TestCase):
         _, book = self.prepare(source((1, ["Ji laukia."])), run=bad)
         self.assertEqual(len(self.calls), 2)
         self.assertTrue(all(w["unsure"] for w in book["chapters"][0]["paragraphs"][0]["sentences"][0]["words"]))
+
+    def test_failed_portion_is_asked_again_on_the_next_run(self):
+        text = source((1, ["Ji laukia."]))
+        self.prepare(text, run=lambda request: ({"sentences": []}, {}))
+        _, book = self.prepare(text)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(book["chapters"][0]["paragraphs"][0]["sentences"][0]["words"][0]["ru"], "слово")
+
+    def test_worse_repeat_does_not_replace_the_saved_answer(self):
+        text = source((1, ["Ji laukia. Jis eina."]))
+
+        def half(request):
+            answer = answer_for(request)
+            return {"sentences": answer["sentences"][:1]}, {}
+
+        self.prepare(text, run=half)
+        _, book = self.prepare(text, run=lambda request: ({"sentences": []}, {}))
+        self.assertEqual(book["chapters"][0]["paragraphs"][0]["sentences"][0]["words"][0]["ru"], "слово")
+
+    def test_long_paragraph_is_divided(self):
+        _, book = self.prepare(source((1, [LONG * 5])))
+        self.assertGreaterEqual(len(self.calls), 5)
+        self.assertLessEqual(max(sum(len(s["words"]) for s in r["sentences"]) for r in self.calls), 120)
+        found = book["chapters"][0]["paragraphs"]
+        self.assertEqual("".join(x for s in found[0]["sentences"] for x in s["parts"]), LONG * 5)
 
     def test_good_sentences_survive_a_bad_retry(self):
         def half(request):

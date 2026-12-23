@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- This file has been created with the assistance of an AI tool. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15181a" media="(prefers-color-scheme: dark)">
+<title>Литовская читалка</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="library" hidden>
+  <h1>Мои тексты</h1>
+  <p id="message" role="alert" hidden></p>
+  <ul id="books"></ul>
+  <p id="empty" hidden>Здесь пока пусто. Подготовьте текст на компьютере, перенесите файл .ltbook на телефон и добавьте его.</p>
+  <label class="primary">Добавить<input id="file" type="file"></label>
+</main>
+<div id="reading" hidden>
+  <header>
+    <a href="#" aria-label="К списку текстов">←</a>
+    <select id="chapter" aria-label="Глава"></select>
+    <button id="smaller" aria-label="Уменьшить шрифт">А−</button>
+    <button id="larger" aria-label="Увеличить шрифт">А+</button>
+  </header>
+  <main id="text" lang="lt"></main>
+  <nav>
+    <button id="previous">← Назад</button>
+    <button id="next">Дальше →</button>
+  </nav>
+</div>
+<dialog id="card" aria-label="Разбор слова">
+  <button id="close" aria-label="Закрыть">×</button>
+  <div id="phrase"><b lang="lt"></b> <span></span></div>
+  <p id="word"><b lang="lt"></b> <span></span></p>
+  <p id="grammar"><i lang="lt"></i> <span></span></p>
+  <p id="why"></p>
+  <p id="unsure">Не уверен: разбор или перевод может быть неточным.</p>
+  <details>
+    <summary>Вся фраза</summary>
+    <p id="ru"></p>
+    <p id="literal"></p>
+  </details>
+</dialog>
+</body>
+</html>

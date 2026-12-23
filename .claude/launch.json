@@ -1,0 +1,1 @@
+{"version": "0.0.1", "configurations": [{"name": "reader", "runtimeExecutable": "py", "runtimeArgs": ["-3.14", "-m", "http.server", "8000", "-d", "reader"], "port": 8000}]}

@@ -43,12 +43,18 @@ let connection;
 
 function open() {
   connection ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("ltbook", 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("books", { keyPath: "id" });
-      request.result.createObjectStore("positions");
+    const request = indexedDB.open("ltbook", 2);
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion < 1) {
+        request.result.createObjectStore("books", { keyPath: "id" });
+        request.result.createObjectStore("positions");
+      }
+      request.result.createObjectStore("words", { keyPath: ["group", "key"] }).createIndex("group", "group");
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
   });
   return connection;
@@ -68,4 +74,8 @@ export const books = () => use("books", "readonly", (s) => s.getAll());
 export const book = (id) => use("books", "readonly", (s) => s.get(id));
 export const removeBook = (id) => use("books", "readwrite", (s) => s.delete(id));
 export const savePosition = (id, sentenceId) => use("positions", "readwrite", (s) => s.put(sentenceId, id));
+export const words = (group) => use("words", "readonly", (s) => s.index("group").getAll(group));
+export const saveWord = (entry) => use("words", "readwrite", (s) => s.put(entry));
+export const saveWords = (entries) => use("words", "readwrite", (s) => entries.map((e) => s.put(e)));
+export const removeWord = (group, key) => use("words", "readwrite", (s) => s.delete([group, key]));
 export const loadPosition = (id) => use("positions", "readonly", (s) => s.get(id));

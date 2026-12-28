@@ -34,9 +34,12 @@ button, select, .primary { font: inherit; color: inherit; min-height: 44px; }
 .primary:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 #reading header {
-  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px;
+  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
   padding: calc(4px + env(safe-area-inset-top)) 8px 4px; background: var(--page); border-bottom: 1px solid var(--sheet);
 }
+#reading #to-words { color: var(--accent); font-weight: 600; padding: 0 6px; }
+#visit { flex: 0 0 calc(100% + 16px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 0 -8px -4px; padding: 0 12px; background: var(--mark); }
+#reading #visit button { color: var(--ink); white-space: nowrap; font-weight: 600; padding: 0 4px; }
 #reading header button { min-width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--quiet); border: 0; background: none; }
 #chapter { flex: 1; min-width: 0; border: 0; background: none; text-overflow: ellipsis; }
 #text { max-width: 38rem; margin: 0 auto; padding: 16px 20px; font: var(--size)/1.65 Georgia, "Noto Serif", serif; overflow-wrap: break-word; }
@@ -44,6 +47,7 @@ button, select, .primary { font: inherit; color: inherit; min-height: 44px; }
 #text h2 { font-size: 1.12em; line-height: 1.35; margin: 1.2em 0 .6em; }
 #text [data-id] { scroll-margin-top: 72px; white-space: pre-wrap; }
 #text [data-i] { padding: .24em 0; border-radius: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#text .saved { text-decoration: underline 2px var(--accent); text-underline-offset: .22em; }
 #text .phrase { background: var(--sheet); }
 #text .active { background: var(--mark); }
 #reading nav { display: flex; justify-content: space-between; max-width: 38rem; margin: 0 auto; padding: 8px 20px calc(48vh + env(safe-area-inset-bottom)); }
@@ -70,3 +74,31 @@ button, select, .primary { font: inherit; color: inherit; min-height: 44px; }
 #card details[open] summary::before { content: "▾"; }
 #literal { color: var(--quiet); }
 #literal::before { content: "Дословно: "; }
+
+#posts-words { display: block; padding: 18px 0; color: var(--accent); font-weight: 600; }
+#words { max-width: 40rem; margin: 0 auto; padding: 0 20px calc(32px + env(safe-area-inset-bottom)); }
+#words header { position: sticky; top: 0; padding: calc(4px + env(safe-area-inset-top)) 0 4px; background: var(--page); }
+#words header button { border: 0; padding: 0; background: none; color: var(--accent); font-weight: 600; }
+#words h1 { font-size: 22px; line-height: 1.25; margin: 0 0 8px; overflow-wrap: anywhere; }
+#words-message { padding: 12px 14px; border-radius: 8px; background: var(--sheet); }
+#find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#query { flex: 1 1 10rem; min-width: 0; min-height: 44px; font: inherit; color: inherit; padding: 0 12px; border: 1px solid var(--quiet); border-radius: 8px; background: var(--page); }
+#order { border: 1px solid var(--quiet); border-radius: 8px; padding: 0 8px; background: var(--page); }
+#entries { list-style: none; margin: 0; padding: 0; }
+#entries button { width: 100%; padding: 12px 0; text-align: start; border: 0; border-bottom: 1px solid var(--sheet); background: none; overflow-wrap: anywhere; cursor: pointer; }
+#entries b { font: 600 18px Georgia, "Noto Serif", serif; margin-inline-end: 6px; }
+#entries em { margin-inline-start: 8px; font-style: normal; font-size: 14px; color: var(--accent); }
+#entries small { display: block; color: var(--quiet); font-size: 14px; }
+#entries .known b, #entries .known span { color: var(--quiet); }
+#no-words { color: var(--quiet); }
+#copy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+#copy button, #copy label, #actions button { display: grid; place-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--quiet); border-radius: 8px; background: none; cursor: pointer; }
+#copy label { position: relative; }
+#copy input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+#copy label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#context { font: 19px/1.5 Georgia, "Noto Serif", serif; }
+#card #context { margin-bottom: 14px; padding-inline-end: 36px; }
+#context mark { background: var(--mark); color: inherit; border-radius: 3px; }
+#actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#save { font-weight: 600; }
+#card-message { margin-top: 10px; color: var(--doubt); }

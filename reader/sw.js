@@ -1,6 +1,6 @@
 // This file has been created with the assistance of an AI tool.
-const CACHE = "ltbook-3";
-const FILES = ["./", "index.html", "style.css", "app.js", "card.js", "store.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
+const CACHE = "ltbook-4";
+const FILES = ["./", "index.html", "style.css", "app.js", "card.js", "store.js", "words.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE)

@@ -1,5 +1,5 @@
 // This file has been created with the assistance of an AI tool.
-const CACHE = "ltbook-4";
+const CACHE = "ltbook-5";
 const FILES = ["./", "index.html", "style.css", "app.js", "card.js", "store.js", "words.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {

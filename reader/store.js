@@ -72,10 +72,22 @@ async function use(name, mode, action) {
 export const saveBook = (book) => use("books", "readwrite", (s) => s.put(book));
 export const books = () => use("books", "readonly", (s) => s.getAll());
 export const book = (id) => use("books", "readonly", (s) => s.get(id));
-export const removeBook = (id) => use("books", "readwrite", (s) => s.delete(id));
 export const savePosition = (id, sentenceId) => use("positions", "readwrite", (s) => s.put(sentenceId, id));
 export const words = (group) => use("words", "readonly", (s) => s.index("group").getAll(group));
 export const saveWord = (entry) => use("words", "readwrite", (s) => s.put(entry));
 export const saveWords = (entries) => use("words", "readwrite", (s) => entries.map((e) => s.put(e)));
 export const removeWord = (group, key) => use("words", "readwrite", (s) => s.delete([group, key]));
+
+// The book and its words go together or not at all. Pass no group to keep the words.
+export async function removeBook(id, group) {
+  const transaction = (await open()).transaction(["books", "words"], "readwrite");
+  transaction.objectStore("books").delete(id);
+  // An array sorts after any string, so the range covers every key of the group.
+  if (group) transaction.objectStore("words").delete(IDBKeyRange.bound([group], [group, []]));
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
 export const loadPosition = (id) => use("positions", "readonly", (s) => s.get(id));

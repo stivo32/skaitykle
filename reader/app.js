@@ -7,6 +7,7 @@ const SIZES = [17, 19, 21, 24, 28];
 const $ = (selector) => document.querySelector(selector);
 const text = $("#text");
 const dialog = $("#card");
+const removal = $("#removal");
 let current = null; // the open book
 let list = null; // the open list of words
 let saved = new Map(); // words of the open book or list, by key
@@ -47,17 +48,35 @@ async function showLibrary() {
     const link = element("a", [book.title, element("small", book.author || book.date || "")],
       { href: bookHash(book.id) });
     const remove = element("button", "Удалить", { ariaLabel: `Удалить: ${book.title}` });
-    remove.onclick = async () => {
-      if (!confirm(`Удалить «${book.title}»? Место чтения и слова сохранятся.`)) return;
-      await store.removeBook(book.id);
-      await showLibrary();
-    };
+    remove.onclick = () => askRemoval(book);
     return element("li", [link, remove]);
   }));
   $("#empty").hidden = found.length > 0;
   $("#posts-words").hidden = !(await store.words(words.POSTS)).length;
   views("library");
 }
+
+async function askRemoval(book) {
+  const group = words.groupOf(book);
+  const count = (await store.words(group)).length;
+  // The list of posts is shared, so removing one post never clears it.
+  const own = group !== words.POSTS && count > 0;
+  $("#removal h2").textContent = `Удалить «${book.title}»?`;
+  $("#removal p").textContent = group === words.POSTS
+    ? "Место чтения и слова в общем списке сохранятся." : "Место чтения сохранится.";
+  $("#removal label").hidden = !own;
+  $("#removal label span").textContent = `Удалить и слова этой книги (${count})`;
+  $("#with-words").checked = own;
+  $("#remove").onclick = async () => {
+    removal.close();
+    const cleared = $("#with-words").checked ? group : null;
+    await store.removeBook(book.id, cleared);
+    if (cleared) delete lastView[cleared];
+    await showLibrary();
+  };
+  removal.showModal();
+}
+$("#keep").onclick = () => removal.close();
 
 function markSaved() {
   for (const node of text.querySelectorAll("[data-i]")) {
@@ -440,6 +459,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveP
 // #<book>, #<book>/words, #/words for posts of any book, #<book>/at/<sentence>/<word> for a look at a saved word
 async function route() {
   if (dialog.open) dialog.close();
+  if (removal.open) removal.close();
   savePlace();
   leaveWords();
   current = null;

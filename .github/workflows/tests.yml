@@ -17,5 +17,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-lit
       - run: python -m unittest discover -t . tests
       - run: node --test "reader/tests/*.test.js"

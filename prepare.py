@@ -25,12 +25,13 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Готовит литовский текст для читалки.")
-    parser.add_argument("source", help="ссылка на статью Delfi, файл .txt или .epub")
+    parser.add_argument("source", help="ссылка на статью Delfi, файл .txt, .epub или .pdf")
     parser.add_argument("--chapters", type=chapter_list, help="например 1-3,5")
     arguments = parser.parse_args()
     try:
-        source = load(arguments.source)
-        if arguments.source.lower().endswith(".epub") and not arguments.chapters:
+        source = load(arguments.source, ROOT / "work")
+        choose = arguments.source.lower().endswith(".epub") or len(source.chapters) > 1
+        if choose and not arguments.chapters:
             print(f"{source.title}. Выберите главы: --chapters 1-3")
             for chapter in source.chapters:
                 size = sum(len(p.text.split()) for p in chapter.paragraphs)

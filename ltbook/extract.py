@@ -202,7 +202,7 @@ def from_epub(path: Path) -> Source:
         raise SourceError(f"Файл {path.name} не читается как EPUB.") from error
 
 
-def load(argument: str) -> Source:
+def load(argument: str, work: Path | None = None) -> Source:
     if re.match(r"https?://", argument):
         host = urlsplit(argument).hostname or ""
         if host != "delfi.lt" and not host.endswith(".delfi.lt"):
@@ -218,6 +218,9 @@ def load(argument: str) -> Source:
         raise SourceError(f"Файл не найден: {argument}")
     if path.suffix.lower() == ".epub":
         return from_epub(path)
+    if path.suffix.lower() == ".pdf":
+        from ltbook.scan import from_pdf  # scan.py builds on the types of this module.
+        return from_pdf(path, work=work)
     if path.suffix.lower() != ".txt":
-        raise SourceError("Читаются только файлы .txt и .epub.")
+        raise SourceError("Читаются только файлы .txt, .epub и .pdf.")
     return from_text(path.name, path.read_bytes())

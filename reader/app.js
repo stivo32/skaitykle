@@ -230,7 +230,7 @@ $("#export").onclick = () => {
 };
 
 async function addWords(content) {
-  const file = words.unpack(await content.text());
+  const file = words.unpack(content);
   if (!file) return null;
   const fresh = words.newer(await store.words(file.group), file.words);
   if (fresh.length) await store.saveWords(fresh);
@@ -242,7 +242,7 @@ $("#import").onchange = async (event) => {
   event.target.value = "";
   if (!file) return;
   try {
-    const added = await addWords(file);
+    const added = await addWords(await file.text());
     if (!added) throw new Error("Это не файл слов.");
     await loadWords(list.group);
     renderWords();
@@ -385,15 +385,17 @@ dialog.addEventListener("close", () => {
 $("#close").onclick = () => dialog.close();
 $("#card details").ontoggle = keepWordVisible;
 
-async function addBook(content) {
+async function addBook(file) {
   say("");
   try {
+    // A shared file comes as a Response, which can be read only once.
+    const content = await file.text();
     const added = await addWords(content);
     if (added) {
       say(added.message);
       return null;
     }
-    const book = store.parseBook(await content.text());
+    const book = store.parseBook(content);
     await store.saveBook(book);
     navigator.storage?.persist?.();
     return book.id;

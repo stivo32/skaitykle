@@ -6,6 +6,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable
@@ -14,20 +15,26 @@ from pathlib import Path
 from ltbook import claude_cli
 from ltbook.book import prepare
 from ltbook.claude_cli import ModelStopped
-from ltbook.extract import Source, SourceError, from_text, load
+from ltbook.extract import Source, SourceError, clean, from_text, load
 from ltbook.files import load_json, save_json
 from ltbook.morph import Morph
+from ltbook.scan import from_pdf
 from ltbook.split import parts, sentences
 
 MAX_WORDS = 1500
+MAX_PAGES = 10
+MAX_FILE_BYTES = 20 * 1024 * 1024  # Telegram gives bots no larger files.
 RETRY_SECONDS = 30 * 60
 MAX_TRIES = 48
 KEEP_SECONDS = 30 * 86400
+MAX_UNKNOWN = 0.1
+GREETING = "Перешлите пост, текст, ссылку на Delfi или PDF, можно со сканами или фото страниц."
 
 
 class Telegram:
     def __init__(self, token: str):
         self._address = f"https://api.telegram.org/bot{token}/"
+        self._files = f"https://api.telegram.org/file/bot{token}/"
 
     def _call(self, method: str, body: bytes, content_type: str, timeout: int = 60):
         request = urllib.request.Request(self._address + method, body, {"Content-Type": content_type})
@@ -43,6 +50,11 @@ class Telegram:
 
     def send(self, chat: int, text: str) -> None:
         self._json("sendMessage", {"chat_id": chat, "text": text[:4000]})
+
+    def download(self, file_id: str) -> bytes:
+        path = self._json("getFile", {"file_id": file_id})["file_path"]
+        with urllib.request.urlopen(self._files + urllib.parse.quote(path), timeout=300) as response:
+            return response.read()
 
     def send_file(self, chat: int, name: str, data: bytes) -> None:
         mark = uuid.uuid4().hex
@@ -66,8 +78,8 @@ def _identity(message: dict, text: str) -> str:
     return "text:" + hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _title(source: Source) -> str:
-    first = re.sub(r"^\W+", "", sentences(source.chapters[0].paragraphs[0].text)[0]).strip() or "Post"
+def _title(text: str) -> str:
+    first = re.sub(r"^\W+", "", sentences(text)[0]).strip() or "Post"
     first = re.sub(r"[^\w\s.,!?…“”\"')]+$", "", first).strip()
     return first if len(first) <= 60 else first[:60].rsplit(" ", 1)[0] + "…"
 
@@ -75,20 +87,67 @@ def _title(source: Source) -> str:
 def to_source(message: dict, morph) -> Source:
     text = (message.get("text") or message.get("caption") or "").strip()
     if not text:
-        raise SourceError("В сообщении нет текста.")
+        raise SourceError("В сообщении нет текста. Из файлов читаются только PDF.")
     if re.fullmatch(r"https?://\S+", text):
         source = load(text)
     else:
         source = from_text("post", re.sub(r"\n\s*\n", "\n", text).encode())
         source.id = source.source = _identity(message, text)
-        source.title = source.chapters[0].title = _title(source)
+        source.title = source.chapters[0].title = _title(source.chapters[0].paragraphs[0].text)
+    check(source, morph)
+    return source
+
+
+def check(source: Source, morph) -> None:
     words = _words(source)
     if len(words) > MAX_WORDS:
         raise SourceError(f"Слишком длинный текст: слов {len(words)}, предел {MAX_WORDS}. Подготовьте его на компьютере.")
     letters = [w for w in words if w.isalpha()][:200]
     if 2 * sum(bool(morph.parses(w)) for w in letters) < len(letters) or not letters:
         raise SourceError("Не похоже на литовский текст.")
+
+
+def is_pdf(message: dict) -> bool:
+    document = message.get("document") or {}
+    return document.get("mime_type") == "application/pdf" or document.get("file_name", "").lower().endswith(".pdf")
+
+
+def scan_to_source(message: dict, telegram, morph, work: Path) -> Source:
+    document = message["document"]
+    if document.get("file_size", 0) > MAX_FILE_BYTES:
+        raise SourceError("Файл больше 20 МБ, Telegram не отдаёт такие боту. Разделите его или подготовьте на компьютере.")
+    # A waiting scan is tried again every half an hour, so the file is kept.
+    path = work / f"{hashlib.sha256(document['file_unique_id'].encode()).hexdigest()[:16]}.pdf"
+    if not path.exists():
+        try:
+            data = telegram.download(document["file_id"])
+        except urllib.error.HTTPError as error:
+            if error.code not in (400, 404):
+                raise
+            raise SourceError("Telegram не отдал файл. Пришлите его ещё раз.") from error
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_bytes(data)
+        temporary.replace(path)
+    source = from_pdf(path, MAX_PAGES, work)
+    caption = clean(message.get("caption") or "")
+    source.title = _title(caption) if caption else Path(document.get("file_name") or "PDF").stem
+    source.source = document.get("file_name") or "PDF"
+    source.id = "pdf:" + hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    source.chapters[0].title = source.title
+    check(source, morph)
     return source
+
+
+def scan_warning(source: Source, morph) -> str | None:
+    """Names and places are often unknown to the dictionary, so only lower-case words count."""
+    words = [w for w in _words(source) if w.isalpha() and w.islower() and len(w) > 1]
+    unknown = [w for w in words if not morph.parses(w)]
+    if len(unknown) <= MAX_UNKNOWN * len(words):
+        return None
+    examples = ", ".join(dict.fromkeys(unknown[:5]))
+    return (f"Похоже, часть слов распознана неверно: словарь не знает {len(unknown)} из {len(words)}, например {examples}. "
+            "Если текст испорчен, переснимите страницы ровнее и при хорошем свете.")
 
 
 class Bot:
@@ -118,8 +177,7 @@ class Bot:
                 logging.info("Владелец не задан. Telegram ID отправителя: %s", sender)
             self._save()
             if accepted:
-                self.telegram.send(sender, "Перешлите пост, текст или ссылку на Delfi." if message.get("text") == "/start"
-                                   else "Готовлю.")
+                self.telegram.send(sender, GREETING if message.get("text") == "/start" else "Готовлю.")
 
     def _finish(self, text: str | None = None) -> None:
         self.state["queue"].pop(0)
@@ -130,7 +188,12 @@ class Bot:
 
     def _process(self, item: dict) -> None:
         try:
-            source = to_source(item["message"], self.morph)
+            message, warning = item["message"], None
+            if is_pdf(message):
+                source = scan_to_source(message, self.telegram, self.morph, self.root / "work")
+                warning = scan_warning(source, self.morph)
+            else:
+                source = to_source(message, self.morph)
             path = prepare(source, None, self.run, self.morph, self.root, report=logging.info, workers=1)
         except SourceError as error:
             self._finish(str(error))
@@ -145,6 +208,8 @@ class Bot:
             if item["tries"] == 1:
                 self.telegram.send(self.owner, f"Пока не получилось: {error}\nБуду пробовать каждые 30 минут.")
             return
+        except urllib.error.URLError:
+            raise  # No connection: the queue is kept, and the next step tries again.
         except Exception:
             logging.exception("Не удалось подготовить текст")
             self._finish("Не удалось подготовить этот текст. Подробности в журнале службы.")
@@ -158,7 +223,7 @@ class Bot:
             logging.exception("Telegram не принял файл")
             self._finish("Текст готов, но Telegram не принял файл.")
             return
-        self._finish()
+        self._finish(warning)
 
     def _clean(self) -> None:
         limit = time.time() - KEEP_SECONDS

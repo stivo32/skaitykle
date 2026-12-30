@@ -11,7 +11,7 @@
 
 Путь текста: ссылка, пост или книга → разбор по словарю и ответ модели → файл `.ltbook` (бот присылает его как `.json`) → читалка.
 
-Сторонних пакетов Python и Node нет, `pip install` и `npm install` не нужны.
+Сторонних пакетов Python и Node нет, `pip install` и `npm install` не нужны. Для PDF нужны две программы: Tesseract и Poppler. Без них всё остальное работает.
 
 ## 1. Читалка на GitHub Pages
 
@@ -47,6 +47,22 @@
    py -3.14 prepare.py texts/post.txt
    ```
 
+### Распознавание PDF (по желанию)
+
+1. Установите [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) версии 5 и при установке отметьте литовский язык (Lithuanian) в дополнительных языках. Затем поставьте Poppler:
+
+   ```powershell
+   winget install oschwartz10612.Poppler
+   ```
+
+2. Добавьте папку Tesseract, обычно `C:\Program Files\Tesseract-OCR`, в переменную PATH и откройте новое окно PowerShell.
+3. Проверьте, что обе программы находятся и в списке языков есть `lit` и `osd`:
+
+   ```powershell
+   pdfinfo -v
+   tesseract --list-langs
+   ```
+
 ## 3. Бот на Raspberry Pi
 
 Тесты проходят на Python 3.11, 3.13 и 3.14, поэтому хватает системного `python3`.
@@ -56,6 +72,13 @@
    ```bash
    uname -m; python3 --version
    sudo apt install git curl
+   ```
+
+   Чтобы бот читал PDF со сканами, поставьте ещё распознавание. Нужен Tesseract 5, он есть в Raspberry Pi OS 12 и новее:
+
+   ```bash
+   sudo apt install poppler-utils tesseract-ocr tesseract-ocr-lit
+   tesseract --version; tesseract --list-langs
    ```
 
 2. **Создать бота.** В Telegram напишите @BotFather команду `/newbot` и сохраните токен.
@@ -144,6 +167,7 @@ sudo git -C /opt/skaitykle checkout main
 | «Нет связи с Telegram: HTTP Error 409» | с этим токеном запущен второй бот |
 | «Вход не выполнен» | повторить вход из шага 3.4 |
 | «Пока не получилось» | часто кончился лимит, бот сам повторит через 30 минут |
+| «Для PDF нужна программа …» | поставить распознавание: команда `apt install` из шага 3.1 |
 | Телефон показывает старую читалку | увеличить номер `CACHE` в `reader/sw.js` и отправить изменение |
 
 ## 6. Как вносить изменения
@@ -157,6 +181,7 @@ sudo git -C /opt/skaitykle checkout main
 | Задача | Файл |
 |---|---|
 | Новый источник текста | `ltbook/extract.py`, функция `load` |
+| Распознавание PDF | `ltbook/scan.py` |
 | Другая модель или вход через API | `ltbook/claude_cli.py`, функция `run` |
 | Указания модели и схема ответа | `ltbook/ask.py`, `SYSTEM` и `SCHEMA` |
 | Разбор форм | `ltbook/morph.py` |

@@ -33,6 +33,14 @@ def scan(**fields):
     return result
 
 
+def txt(**fields):
+    document = {"file_id": "F", "file_unique_id": "U", "file_name": "Mano tekstas.txt", "mime_type": "text/plain",
+                "file_size": 1000}
+    result = message(document=document | fields)
+    del result["text"]
+    return result
+
+
 def channel(number, username="kanalas"):
     chat = {"id": -100, "title": "Kanalas"} | ({"username": username} if username else {})
     return {"forward_origin": {"type": "channel", "chat": chat, "message_id": number}}
@@ -41,7 +49,7 @@ def channel(number, username="kanalas"):
 class FakeTelegram:
     def __init__(self):
         self.updates, self.sent, self.files, self.offsets, self.broken = [], [], [], [], False
-        self.downloads, self.download_error = 0, None
+        self.data, self.downloads, self.download_error = POST.encode(), 0, None
 
     def receive(self, *messages):
         for m in messages:
@@ -55,7 +63,7 @@ class FakeTelegram:
         self.downloads += 1
         if self.download_error:
             raise self.download_error
-        return b"%PDF"
+        return self.data
 
     def send(self, chat, text):
         self.sent.append((chat, text))
@@ -84,11 +92,11 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(json.loads(request.data), {"chat_id": 7, "text": "ы" * 4000})
 
     def test_download(self):
-        replies = [io.BytesIO(b'{"ok": true, "result": {"file_path": "documents/a b.pdf"}}'), io.BytesIO(b"%PDF")]
+        replies = [io.BytesIO(b'{"ok": true, "result": {"file_path": "documents/a b.txt"}}'), io.BytesIO(b"Labas")]
         with mock.patch.object(bot.urllib.request, "urlopen", side_effect=replies) as opened:
-            self.assertEqual(bot.Telegram("T").download("F"), b"%PDF")
+            self.assertEqual(bot.Telegram("T").download("F"), b"Labas")
         self.assertEqual(json.loads(opened.call_args_list[0].args[0].data), {"file_id": "F"})
-        self.assertEqual(opened.call_args_list[1].args[0], "https://api.telegram.org/file/botT/documents/a%20b.pdf")
+        self.assertEqual(opened.call_args_list[1].args[0], "https://api.telegram.org/file/botT/documents/a%20b.txt")
 
     def test_send_file(self):
         _, request, _ = self.call(lambda t: t.send_file(7, 'Šalia "ąžuolo".ltbook', b"{}"))
@@ -272,6 +280,40 @@ class BotTest(unittest.TestCase):
         self.step()
         self.assertEqual(len(self.telegram.files), 1)
 
+    def test_txt_becomes_a_file(self):
+        self.telegram.receive(txt(), txt() | {"caption": "Senelio ežeras"}, txt(mime_type="application/octet-stream"))
+        self.step(3)
+        self.assertEqual([n for _, n, _ in self.telegram.files][:2], ["Mano tekstas.json", "Senelio ežeras.json"])
+        self.assertEqual(len(self.telegram.files), 3)
+        book = self.telegram.files[0][2]
+        self.assertEqual(book["source"], "Mano tekstas.txt")
+        text = "".join("".join(s["parts"]) for p in book["chapters"][0]["paragraphs"] for s in p["sentences"])
+        self.assertIn("Mama laukia tavęs namuose.", text)
+
+    def test_txt_in_windows_encoding(self):
+        self.telegram.data = "Mama laukia tavęs namuose.".encode("cp1257")
+        self.telegram.receive(txt())
+        self.step()
+        self.assertIn("tavęs", json.dumps(self.telegram.files[0][2], ensure_ascii=False))
+
+    def test_txt_may_be_longer_than_a_post(self):
+        self.telegram.receive(txt(), txt())
+        self.telegram.data = ("Mama laukia namuose. " * 600).encode()
+        self.step()
+        self.telegram.data *= 2
+        self.step()
+        self.assertEqual(len(self.telegram.files), 1)
+        self.assertIn("предел 3000", self.telegram.sent[-1][1])
+
+    def test_txt_waits_for_the_network(self):
+        self.telegram.receive(txt())
+        self.telegram.download_error = urllib.error.URLError("no network")
+        with self.assertRaises(OSError):
+            self.step()
+        self.telegram.download_error = None
+        self.step()
+        self.assertEqual(len(self.telegram.files), 1)
+
     def test_pdf_refusals(self):
         self.pages(*["Mama laukia namuose."] * 11)
         self.telegram.receive(scan(file_size=21 * 1024 * 1024), scan(), scan(file_unique_id="V"),
@@ -280,7 +322,7 @@ class BotTest(unittest.TestCase):
         self.telegram.download_error = urllib.error.HTTPError("", 400, "bad", None, None)
         self.step(2)
         replies = [t for _, t in self.telegram.sent if t != "Готовлю."]
-        for reply, reason in zip(replies, ("20 МБ", "предел 10", "не отдал", "только PDF"), strict=True):
+        for reply, reason in zip(replies, ("20 МБ", "предел 10", "не отдал", "только .txt и PDF"), strict=True):
             self.assertIn(reason, reply)
         self.assertEqual(self.telegram.files, [])
 
@@ -290,6 +332,19 @@ class BotTest(unittest.TestCase):
         self.step()
         self.assertEqual(len(self.telegram.files), 1)
         self.assertIn("blzgėjoo", self.telegram.sent[-1][1])
+
+    def test_file_refusals(self):
+        self.telegram.receive(txt(file_size=21 * 1024 * 1024), txt(), txt(),
+                              txt(file_name="a.docx", mime_type="application/msword"))
+        self.step()
+        self.telegram.data = b" \n"
+        self.step()
+        self.telegram.download_error = urllib.error.HTTPError("", 400, "bad", None, None)
+        self.step(2)
+        replies = [t for _, t in self.telegram.sent if t != "Готовлю."]
+        for reply, reason in zip(replies, ("20 МБ", "нет текста", "не отдал", "только .txt и PDF"), strict=True):
+            self.assertIn(reason, reply)
+        self.assertEqual(self.telegram.files, [])
 
     def test_old_files_are_removed(self):
         self.telegram.receive(message())

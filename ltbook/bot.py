@@ -23,12 +23,13 @@ from ltbook.split import parts, sentences
 
 MAX_WORDS = 1500
 MAX_PAGES = 10
+MAX_TXT_WORDS = 3000  # A chapter of a book sent on purpose is longer than a post.
 MAX_FILE_BYTES = 20 * 1024 * 1024  # Telegram gives bots no larger files.
 RETRY_SECONDS = 30 * 60
 MAX_TRIES = 48
 KEEP_SECONDS = 30 * 86400
 MAX_UNKNOWN = 0.1
-GREETING = "Перешлите пост, текст, ссылку на Delfi или PDF, можно со сканами или фото страниц."
+GREETING = "Перешлите пост, текст, ссылку на Delfi, файл .txt или PDF, можно со сканами или фото страниц."
 
 
 class Telegram:
@@ -87,7 +88,7 @@ def _title(text: str) -> str:
 def to_source(message: dict, morph) -> Source:
     text = (message.get("text") or message.get("caption") or "").strip()
     if not text:
-        raise SourceError("В сообщении нет текста. Из файлов читаются только PDF.")
+        raise SourceError("В сообщении нет текста. Из файлов читаются только .txt и PDF.")
     if re.fullmatch(r"https?://\S+", text):
         source = load(text)
     else:
@@ -98,33 +99,45 @@ def to_source(message: dict, morph) -> Source:
     return source
 
 
-def check(source: Source, morph) -> None:
+def check(source: Source, morph, limit: int = MAX_WORDS) -> None:
     words = _words(source)
-    if len(words) > MAX_WORDS:
-        raise SourceError(f"Слишком длинный текст: слов {len(words)}, предел {MAX_WORDS}. Подготовьте его на компьютере.")
+    if len(words) > limit:
+        raise SourceError(f"Слишком длинный текст: слов {len(words)}, предел {limit}. Подготовьте его на компьютере.")
     letters = [w for w in words if w.isalpha()][:200]
     if 2 * sum(bool(morph.parses(w)) for w in letters) < len(letters) or not letters:
         raise SourceError("Не похоже на литовский текст.")
 
 
-def is_pdf(message: dict) -> bool:
+def _is_file(message: dict, mime_type: str, suffix: str) -> bool:
     document = message.get("document") or {}
-    return document.get("mime_type") == "application/pdf" or document.get("file_name", "").lower().endswith(".pdf")
+    return document.get("mime_type") == mime_type or document.get("file_name", "").lower().endswith(suffix)
+
+
+def is_pdf(message: dict) -> bool:
+    return _is_file(message, "application/pdf", ".pdf")
+
+
+def is_txt(message: dict) -> bool:
+    return _is_file(message, "text/plain", ".txt")
+
+
+def _download(document: dict, telegram) -> bytes:
+    if document.get("file_size", 0) > MAX_FILE_BYTES:
+        raise SourceError("Файл больше 20 МБ, Telegram не отдаёт такие боту. Разделите его или подготовьте на компьютере.")
+    try:
+        return telegram.download(document["file_id"])
+    except urllib.error.HTTPError as error:
+        if error.code not in (400, 404):
+            raise
+        raise SourceError("Telegram не отдал файл. Пришлите его ещё раз.") from error
 
 
 def scan_to_source(message: dict, telegram, morph, work: Path) -> Source:
     document = message["document"]
-    if document.get("file_size", 0) > MAX_FILE_BYTES:
-        raise SourceError("Файл больше 20 МБ, Telegram не отдаёт такие боту. Разделите его или подготовьте на компьютере.")
     # A waiting scan is tried again every half an hour, so the file is kept.
     path = work / f"{hashlib.sha256(document['file_unique_id'].encode()).hexdigest()[:16]}.pdf"
     if not path.exists():
-        try:
-            data = telegram.download(document["file_id"])
-        except urllib.error.HTTPError as error:
-            if error.code not in (400, 404):
-                raise
-            raise SourceError("Telegram не отдал файл. Пришлите его ещё раз.") from error
+        data = _download(document, telegram)
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".tmp")
         temporary.write_bytes(data)
@@ -136,6 +149,18 @@ def scan_to_source(message: dict, telegram, morph, work: Path) -> Source:
     source.id = "pdf:" + hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     source.chapters[0].title = source.title
     check(source, morph)
+    return source
+
+
+def txt_to_source(message: dict, telegram, morph) -> Source:
+    document = message["document"]
+    data = _download(document, telegram)
+    source = from_text(document.get("file_name") or "Текст.txt", data)
+    source.id = "txt:" + hashlib.sha256(data).hexdigest()[:16]
+    caption = clean(message.get("caption") or "")
+    if caption:
+        source.title = source.chapters[0].title = _title(caption)
+    check(source, morph, MAX_TXT_WORDS)
     return source
 
 
@@ -192,6 +217,8 @@ class Bot:
             if is_pdf(message):
                 source = scan_to_source(message, self.telegram, self.morph, self.root / "work")
                 warning = scan_warning(source, self.morph)
+            elif is_txt(message):
+                source = txt_to_source(message, self.telegram, self.morph)
             else:
                 source = to_source(message, self.morph)
             path = prepare(source, None, self.run, self.morph, self.root, report=logging.info, workers=1)
